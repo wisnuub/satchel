@@ -61,26 +61,20 @@ export default function OnboardingLoginScreen({ navigation }: Props) {
       const { loginSecure, sessionId } = data;
 
       if (!sessionId) {
-        // Not logged in yet, cookies not ready
-        return;
-      }
-
-      if (!loginSecure) {
-        // steamLoginSecure is HttpOnly on this device -- show helpful message
-        setError(
-          'Steam login succeeded but session cookies are restricted on this device. ' +
-          'Please try logging in via the Steam app first, then return here.'
-        );
+        // Not logged in yet, cookies not set
         return;
       }
 
       handledRef.current = true;
       setProcessing(true);
 
-      const steamIdMatch = loginSecure.match(/^(\d+)/);
+      // We save a minimal session record (steamId + sessionId for reference).
+      // steamLoginSecure stays in the WebView cookie store and is used by
+      // the SteamBridgeContext hidden WebView for all authenticated requests.
+      const steamIdMatch = (loginSecure || '').match(/^(\d+)/);
       const steamId = steamIdMatch?.[1] ?? '';
 
-      await saveSession({ loginSecure, sessionId, steamId });
+      await saveSession({ loginSecure: loginSecure || '', sessionId, steamId });
 
       const profile = await fetchPlayerSummary(steamId);
       navigation.navigate('OnboardingCurrency', {

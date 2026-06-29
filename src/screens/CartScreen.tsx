@@ -6,6 +6,7 @@ import {
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RouteProp } from '@react-navigation/native';
 import { sellItem } from '../api/steam';
+import { useSteamBridge } from '../context/SteamBridgeContext';
 import { useApp } from '../context/AppContext';
 import { COLORS, FONT, SPACING, RADIUS } from '../utils/theme';
 import type { RootStackParams } from '../navigation/types';
@@ -25,6 +26,7 @@ interface CartRow extends CartItem {
 export default function CartScreen({ navigation, route }: Props) {
   const { quickSell } = route.params;
   const { formatPrice, settings } = useApp();
+  const bridge = useSteamBridge();
 
   const [rows, setRows] = useState<CartRow[]>(
     route.params.items.map(ci => ({
@@ -69,6 +71,7 @@ export default function CartScreen({ navigation, route }: Props) {
           row.item.assetid,
           row.item.contextid ? parseInt(row.item.contextid) : 2,
           price,
+          bridge,
         );
         updated[i] = { ...row, result: 'ok' };
       } catch (e: unknown) {

@@ -4,6 +4,7 @@ import {
   TouchableOpacity, Image, ActivityIndicator, Alert,
 } from 'react-native';
 import { fetchActiveListings, cancelListing } from '../api/steam';
+import { useSteamBridge } from '../context/SteamBridgeContext';
 import { cacheClear } from '../utils/cache';
 import { useApp } from '../context/AppContext';
 import { COLORS, FONT, SPACING, RADIUS } from '../utils/theme';
@@ -11,6 +12,7 @@ import type { SteamListing } from '../types/steam';
 
 export default function ListingsScreen() {
   const { formatPrice, isLoggedIn } = useApp();
+  const bridge = useSteamBridge();
   const [listings, setListings] = useState<SteamListing[]>([]);
   const [loading, setLoading] = useState(false);
   const [cancelling, setCancelling] = useState<Set<string>>(new Set());
@@ -18,7 +20,7 @@ export default function ListingsScreen() {
   async function load() {
     setLoading(true);
     try {
-      const data = await fetchActiveListings();
+      const data = await fetchActiveListings(bridge);
       setListings(data);
     } finally {
       setLoading(false);
@@ -38,7 +40,7 @@ export default function ListingsScreen() {
           onPress: async () => {
             setCancelling(prev => new Set([...prev, listing.listingid]));
             try {
-              await cancelListing(listing.listingid);
+              await cancelListing(listing.listingid, bridge);
               await cacheClear('mylistings');
               setListings(prev => prev.filter(l => l.listingid !== listing.listingid));
             } catch (e: unknown) {

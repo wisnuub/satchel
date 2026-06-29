@@ -117,27 +117,20 @@ export async function fetchSteamPrice(
 export async function fetchPriceHistory(
   appId: number,
   marketHashName: string,
+  bridge: Bridge,
 ): Promise<number> {
   const cacheKey = `history:${appId}:${marketHashName}`;
   const cached = await cacheGet<number>(cacheKey);
   if (cached !== null) return cached;
 
-  const session = await getSession();
-  if (!session) return 0;
-
   return enqueue(async () => {
     const name = encodeURIComponent(marketHashName);
     const url = `https://steamcommunity.com/market/pricehistory/?appid=${appId}&market_hash_name=${name}`;
-    const res = await fetch(url, {
-      headers: { Cookie: `steamLoginSecure=${session.loginSecure}; sessionid=${session.sessionId}` },
-    });
-    if (!res.ok) return 0;
-    const data = await res.json();
+    const data = await bridge.request(url) as { success?: boolean; prices?: [string, number, string][] };
     if (!data.success || !data.prices?.length) return 0;
 
-    // prices is array of [date_str, price_usd, volume_str]
     const lastEntry = data.prices[data.prices.length - 1];
-    const lastSale = parseFloat(lastEntry[1]) || 0;
+    const lastSale = parseFloat(String(lastEntry[1])) || 0;
     await cacheSet(cacheKey, lastSale, TTL.STEAM_PRICE);
     return lastSale;
   });
@@ -186,57 +179,48 @@ export async function fetchPlayerSummary(
   }
 }
 
+interface Bridge {
+  request: (url: string, options?: { method?: string; body?: Record<string, string | number> }) => Promise<unknown>;
+  getSessionId: () => Promise<string>;
+}
+
 export async function sellItem(
   appId: number,
   assetId: string,
   contextId: number,
   priceUsd: number,
+  bridge: Bridge,
 ): Promise<void> {
-  const session = await getSession();
-  if (!session) throw new Error('Not logged in');
+  const sessionId = await bridge.getSessionId();
+  if (!sessionId) throw new Error('Not logged in — no session cookie found');
 
   // Steam takes 15% fee. Price we send is what seller receives (cents).
   const sellerReceivesCents = Math.round(priceUsd * 100 * 0.85);
 
-  const body = new URLSearchParams({
-    sessionid: session.sessionId,
-    appid: String(appId),
-    contextid: String(contextId),
-    assetid: assetId,
-    amount: '1',
-    price: String(sellerReceivesCents),
-  });
-
-  const res = await fetch('https://steamcommunity.com/market/sellitem/', {
+  const data = await bridge.request('https://steamcommunity.com/market/sellitem/', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-      Cookie: `steamLoginSecure=${session.loginSecure}; sessionid=${session.sessionId}`,
-      Referer: 'https://steamcommunity.com/my/inventory',
+    body: {
+      sessionid: sessionId,
+      appid: appId,
+      contextid: contextId,
+      assetid: assetId,
+      amount: 1,
+      price: sellerReceivesCents,
     },
-    body: body.toString(),
-  });
+  }) as { success?: boolean; message?: string };
 
-  const data = await res.json();
   if (!data.success) throw new Error(data.message ?? 'Sell failed');
 }
 
-export async function fetchActiveListings(): Promise<SteamListing[]> {
+export async function fetchActiveListings(bridge: Bridge): Promise<SteamListing[]> {
   const cacheKey = 'mylistings';
   const cached = await cacheGet<SteamListing[]>(cacheKey);
   if (cached) return cached;
 
-  const session = await getSession();
-  if (!session) return [];
+  const data = await bridge.request(
+    'https://steamcommunity.com/market/mylistings/?ajax=1',
+  ) as SteamMyListingsResponse;
 
-  const res = await fetch('https://steamcommunity.com/market/mylistings/?ajax=1', {
-    headers: {
-      Cookie: `steamLoginSecure=${session.loginSecure}; sessionid=${session.sessionId}`,
-    },
-  });
-  if (!res.ok) return [];
-
-  const data: SteamMyListingsResponse = await res.json();
   if (!data.success) return [];
 
   const listings = data.listings ?? [];
@@ -244,23 +228,12 @@ export async function fetchActiveListings(): Promise<SteamListing[]> {
   return listings;
 }
 
-export async function cancelListing(listingId: string): Promise<void> {
-  const session = await getSession();
-  if (!session) throw new Error('Not logged in');
-
-  const res = await fetch(
+export async function cancelListing(listingId: string, bridge: Bridge): Promise<void> {
+  const sessionId = await bridge.getSessionId();
+  await bridge.request(
     `https://steamcommunity.com/market/removelisting/${listingId}`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        Cookie: `steamLoginSecure=${session.loginSecure}; sessionid=${session.sessionId}`,
-        Referer: 'https://steamcommunity.com/market/',
-      },
-      body: new URLSearchParams({ sessionid: session.sessionId }).toString(),
-    },
+    { method: 'POST', body: { sessionid: sessionId } },
   );
-  if (!res.ok) throw new Error(`Cancel failed: ${res.status}`);
 }
 
 export async function fetchExchangeRates(): Promise<Record<string, number>> {

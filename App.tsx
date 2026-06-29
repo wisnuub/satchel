@@ -7,6 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Text } from 'react-native';
 
 import { AppProvider, useApp } from './src/context/AppContext';
+import { SteamBridgeProvider } from './src/context/SteamBridgeContext';
 import type { RootStackParams, MainTabParams, OnboardingStackParams } from './src/navigation/types';
 import { COLORS } from './src/utils/theme';
 
@@ -94,10 +95,12 @@ function RootNavigator() {
 export default function App() {
   return (
     <AppProvider>
-      <NavigationContainer>
-        <StatusBar style="light" />
-        <RootNavigator />
-      </NavigationContainer>
+      <SteamBridgeProvider>
+        <NavigationContainer>
+          <StatusBar style="light" />
+          <RootNavigator />
+        </NavigationContainer>
+      </SteamBridgeProvider>
     </AppProvider>
   );
 }

@@ -6,6 +6,7 @@ import {
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RouteProp } from '@react-navigation/native';
 import { fetchSteamPrice, fetchPriceHistory, sellItem } from '../api/steam';
+import { useSteamBridge } from '../context/SteamBridgeContext';
 import { useApp } from '../context/AppContext';
 import { COLORS, FONT, SPACING, RADIUS } from '../utils/theme';
 import type { RootStackParams } from '../navigation/types';
@@ -20,6 +21,7 @@ type State = 'idle' | 'loading' | 'success' | 'error';
 export default function SellModal({ navigation, route }: Props) {
   const { item } = route.params;
   const { formatPrice, settings } = useApp();
+  const bridge = useSteamBridge();
 
   const [lowestUsd, setLowestUsd] = useState<number | null>(null);
   const [lastSaleUsd, setLastSaleUsd] = useState<number | null>(null);
@@ -33,7 +35,7 @@ export default function SellModal({ navigation, route }: Props) {
       try {
         const [price, last] = await Promise.all([
           fetchSteamPrice(item.appid, item.market_hash_name),
-          fetchPriceHistory(item.appid, item.market_hash_name),
+          fetchPriceHistory(item.appid, item.market_hash_name, bridge),
         ]);
         setLowestUsd(price.lowest_price_usd);
         setLastSaleUsd(last || null);
@@ -52,7 +54,7 @@ export default function SellModal({ navigation, route }: Props) {
     setState('loading');
     setErrorMsg('');
     try {
-      await sellItem(item.appid, item.assetid, item.contextid ? parseInt(item.contextid) : 2, inputUsd);
+      await sellItem(item.appid, item.assetid, item.contextid ? parseInt(item.contextid) : 2, inputUsd, bridge);
       setState('success');
     } catch (e: unknown) {
       setState('error');
